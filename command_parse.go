@@ -36,36 +36,12 @@ func (cmd *Command) initAppliedFlags() {
 		)
 
 		for _, fl := range pCmd.allFlags() {
-			flNames := fl.Names()
-
-			pfl, ok := fl.(LocalFlag)
-			if !ok || pfl.IsLocal() {
-				tracef("skipping non-persistent flag %[1]q (cmd=%[2]q)", flNames, cmd.Name)
+			if !cmd.inherits(fl) {
+				tracef("not applying flag=%[1]q pCmd=%[2]q (cmd=%[3]q)", fl.Names(), pCmd.Name, cmd.Name)
 				continue
 			}
 
-			tracef(
-				"checking for applying persistent flag=%[1]q pCmd=%[2]q (cmd=%[3]q)",
-				flNames, pCmd.Name, cmd.Name,
-			)
-
-			applyPersistentFlag := true
-
-			for _, name := range flNames {
-				if cmd.lFlag(name) != nil {
-					applyPersistentFlag = false
-					break
-				}
-			}
-
-			if !applyPersistentFlag {
-				tracef("not applying as persistent flag=%[1]q (cmd=%[2]q)", flNames, cmd.Name)
-				continue
-			}
-
-			tracef("applying as persistent flag=%[1]q (cmd=%[2]q)", flNames, cmd.Name)
-
-			tracef("appending to applied flags flag=%[1]q (cmd=%[2]q)", flNames, cmd.Name)
+			tracef("applying as persistent flag=%[1]q (cmd=%[2]q)", fl.Names(), cmd.Name)
 			cmd.appliedFlags = append(cmd.appliedFlags, fl)
 		}
 	}

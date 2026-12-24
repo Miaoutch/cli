@@ -298,6 +298,54 @@ func TestPersistentFlagSharedWithSubcommand(t *testing.T) {
 	assert.True(t, sub.IsSet("level"))
 }
 
+func TestPersistentFlagReadPastLocalFlagOfSameName(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		want      string
+		wantIsSet bool
+	}{
+		{name: "not given", args: []string{"remote", "add"}, want: "text"},
+		{name: "after the subcommand", args: []string{"remote", "add", "--output", "json"}, want: "json", wantIsSet: true},
+		{name: "before the subcommands", args: []string{"--output", "json", "remote", "add"}, want: "json", wantIsSet: true},
+		{name: "local flag given", args: []string{"remote", "--output", "foo", "add"}, want: "text"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			output := &StringFlag{Name: "output", Value: "text"}
+			add := &Command{Name: "add", Action: noop}
+			mustRun(t, &Command{
+				Flags: []Flag{output},
+				Commands: []*Command{{
+					Name:     "remote",
+					Flags:    []Flag{&StringFlag{Name: "output", Value: "remote", Local: true}},
+					Commands: []*Command{add},
+				}},
+			}, tt.args...)
+
+			assert.Equal(t, tt.want, add.String("output"))
+			assert.Equal(t, tt.wantIsSet, add.IsSet("output"))
+			assert.Equal(t, []Flag{output}, add.VisiblePersistentFlags())
+		})
+	}
+
+	// add has its own -o, so it does not accept the --output of the root.
+	t.Run("not inherited", func(t *testing.T) {
+		add := &Command{Name: "add", Flags: []Flag{&StringFlag{Name: "o"}}, Action: noop}
+		mustRun(t, &Command{
+			Flags: []Flag{&StringFlag{Name: "output", Aliases: []string{"o"}, Value: "text"}},
+			Commands: []*Command{{
+				Name:     "remote",
+				Flags:    []Flag{&StringFlag{Name: "output", Value: "remote", Local: true}},
+				Commands: []*Command{add},
+			}},
+		}, "remote", "add")
+
+		assert.Equal(t, "remote", add.String("output"))
+	})
+}
+
 func TestLocalFlag(t *testing.T) {
 	t.Run("not accepted after a subcommand", func(t *testing.T) {
 		_, err := run(t, &Command{
