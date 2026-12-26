@@ -218,10 +218,23 @@ func mapSourceValue(v any) ValueSourceChain {
 	return NewValueSourceChain(NewMapValueSource("key", NewMapSource("config", map[any]any{"key": v})))
 }
 
+// Named float types that format themselves.
+type (
+	formatterFloat float32
+	stringerFloat  float64
+	errorFloat     float64
+)
+
+func (formatterFloat) Format(s fmt.State, _ rune) { fmt.Fprint(s, "formatter") }
+func (stringerFloat) String() string              { return "stringer" }
+func (errorFloat) Error() string                  { return "error" }
+
 func TestValueSourceMapValue(t *testing.T) {
 	// A slice flag gets its elements in a serialized form, which must keep them.
 	tricky := []string{"a,b", `he said "hi"`, `back\slash`, "emoji 🎉", "", "[brackets]", "line\nbreak", "tab\there"}
 	type point struct{ X int }
+	type limit float64
+	type ratio float32
 
 	tests := []struct {
 		name string
@@ -237,6 +250,11 @@ func TestValueSourceMapValue(t *testing.T) {
 		{"float32 to int", &IntFlag{Name: "f", Sources: mapSourceValue(float32(2000000))}, 2000000},
 		{"small float", &FloatFlag{Name: "f", Sources: mapSourceValue(0.000001)}, 0.000001},
 		{"fraction", &FloatFlag{Name: "f", Sources: mapSourceValue(1.5)}, 1.5},
+		{"named float64 to int", &IntFlag{Name: "f", Sources: mapSourceValue(limit(1000000))}, 1000000},
+		{"named float32 to string", &StringFlag{Name: "f", Sources: mapSourceValue(ratio(0.1))}, "0.1"},
+		{"float with a Format method", &StringFlag{Name: "f", Sources: mapSourceValue(formatterFloat(1))}, "formatter"},
+		{"float with a String method", &StringFlag{Name: "f", Sources: mapSourceValue(stringerFloat(1))}, "stringer"},
+		{"float with an Error method", &StringFlag{Name: "f", Sources: mapSourceValue(errorFloat(1))}, "error"},
 
 		{"ints", &IntSliceFlag{Name: "f", Sources: mapSourceValue([]any{80, 443})}, []int{80, 443}},
 		{"array", &IntSliceFlag{Name: "f", Sources: mapSourceValue([2]int{80, 443})}, []int{80, 443}},
